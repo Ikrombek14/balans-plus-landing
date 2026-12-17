@@ -17,6 +17,11 @@ function isBlobMode() {
 }
 
 async function getLocalDb() {
+  if (process.env.VERCEL) {
+    throw new Error(
+      "BLOB_READ_WRITE_TOKEN topilmadi. Vercel Storage -> Blob (Private) ni loyihaga ulang va Redeploy qiling."
+    );
+  }
   if (!localDbPromise) {
     localDbPromise = (async () => {
       const { DatabaseSync } = await import("node:sqlite");

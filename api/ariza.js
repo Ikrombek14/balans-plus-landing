@@ -126,7 +126,8 @@ export default async function handler(req, res) {
   let arizaId;
   try {
     arizaId = await createAriza({ ism, telefon, xizmat, izoh });
-  } catch {
+  } catch (err) {
+    console.error("createAriza xatoligi:", err);
     return sendJson(res, 500, {
       ok: false,
       error: "Arizani bazaga saqlashda xatolik yuz berdi.",
