@@ -350,6 +350,64 @@
       display: block;
     }
 
+    .auth-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(10, 31, 54, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 200;
+    }
+
+    .auth-overlay.visible {
+      display: flex;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 380px;
+      background-color: var(--white);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      box-shadow: 0 20px 40px rgba(10, 31, 54, 0.25);
+    }
+
+    .auth-card h2 {
+      font-size: 1.25rem;
+      color: var(--navy-900);
+      margin-bottom: 16px;
+    }
+
+    .auth-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .auth-field label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--navy-900);
+    }
+
+    .auth-field input {
+      padding: 10px 12px;
+      border: 1px solid var(--slate-200);
+      border-radius: var(--radius-md);
+      font-family: inherit;
+      font-size: 0.95rem;
+    }
+
+    .auth-error {
+      color: var(--red-600);
+      font-size: 0.88rem;
+      margin-bottom: 12px;
+      min-height: 20px;
+    }
+
     @media (max-width: 1050px) {
       .stats-grid {
         grid-template-columns: repeat(3, 1fr);
@@ -491,8 +549,30 @@
     </main>
   </div>
 
+  <div class="auth-overlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <form class="auth-card" id="authForm">
+      <h2 id="authTitle">Admin panelga kirish</h2>
+      <div class="auth-field">
+        <label for="authUser">Login</label>
+        <input type="text" id="authUser" value="admin" required autocomplete="username" />
+      </div>
+      <div class="auth-field">
+        <label for="authPass">Parol</label>
+        <input type="password" id="authPass" required autocomplete="current-password" />
+      </div>
+      <div class="auth-error" id="authError"></div>
+      <button type="submit" class="btn-excel" style="width: 100%;">Kirish</button>
+    </form>
+  </div>
+
   <script>
     (function () {
+      const AUTH_STORAGE_KEY = "balans_admin_auth";
+      const authOverlay = document.getElementById("authOverlay");
+      const authForm = document.getElementById("authForm");
+      const authUser = document.getElementById("authUser");
+      const authPass = document.getElementById("authPass");
+      const authError = document.getElementById("authError");
       const searchInput = document.getElementById("searchInput");
       const statusFilter = document.getElementById("statusFilter");
       const exportCsvBtn = document.getElementById("exportCsvBtn");
@@ -517,6 +597,45 @@
       ];
 
       let debounceTimer = null;
+
+      function getAuthHeaders(extraHeaders) {
+        const headers = Object.assign({}, extraHeaders || {});
+        const saved = sessionStorage.getItem(AUTH_STORAGE_KEY);
+        if (saved) {
+          headers.Authorization = saved;
+        }
+        return headers;
+      }
+
+      async function apiFetch(url, options) {
+        const opts = Object.assign({}, options || {});
+        opts.headers = getAuthHeaders(opts.headers);
+        const res = await fetch(url, opts);
+        if (res.status === 401) {
+          sessionStorage.removeItem(AUTH_STORAGE_KEY);
+          authOverlay.classList.add("visible");
+          authPass.focus();
+        }
+        return res;
+      }
+
+      authForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        authError.textContent = "";
+        const token = "Basic " + btoa(authUser.value.trim() + ":" + authPass.value);
+        sessionStorage.setItem(AUTH_STORAGE_KEY, token);
+        const res = await fetch("/api/admin/arizalar", {
+          headers: { Authorization: token },
+        });
+        if (res.status === 401) {
+          sessionStorage.removeItem(AUTH_STORAGE_KEY);
+          authError.textContent = "Login yoki parol noto'g'ri.";
+          return;
+        }
+        authOverlay.classList.remove("visible");
+        authPass.value = "";
+        loadArizalar();
+      });
 
       function showError(msg) {
         if (!msg) {
@@ -590,7 +709,7 @@
             const newHolat = select.value;
             showError("");
             try {
-              const res = await fetch("/api/admin/arizalar/" + encodeURIComponent(item.id), {
+              const res = await apiFetch("/api/admin/arizalar/" + encodeURIComponent(item.id), {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ holat: newHolat }),
@@ -625,7 +744,7 @@
             }
             showError("");
             try {
-              const res = await fetch("/api/admin/arizalar/" + encodeURIComponent(item.id), {
+              const res = await apiFetch("/api/admin/arizalar/" + encodeURIComponent(item.id), {
                 method: "DELETE",
               });
               const data = await res.json().catch(function () { return {}; });
@@ -657,7 +776,10 @@
         }
 
         try {
-          const res = await fetch("/api/admin/arizalar?" + params.toString());
+          const res = await apiFetch("/api/admin/arizalar?" + params.toString());
+          if (res.status === 401) {
+            return;
+          }
           const data = await res.json().catch(function () { return {}; });
           if (!res.ok || !data.ok) {
             showError(data.error || "Ma'lumotlarni yuklab bo'lmadi.");
@@ -689,7 +811,7 @@
         });
       });
 
-      exportCsvBtn.addEventListener("click", function () {
+      exportCsvBtn.addEventListener("click", async function () {
         const params = new URLSearchParams();
         if (searchInput.value.trim()) {
           params.set("q", searchInput.value.trim());
@@ -697,7 +819,26 @@
         if (statusFilter.value) {
           params.set("holat", statusFilter.value);
         }
-        window.location.href = "/api/admin/csv?" + params.toString();
+        try {
+          const res = await apiFetch("/api/admin/csv?" + params.toString());
+          if (!res.ok) {
+            if (res.status !== 401) {
+              showError("CSV faylni yuklab bo'lmadi.");
+            }
+            return;
+          }
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "arizalar.csv";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        } catch {
+          showError("CSV yuklashda xatolik yuz berdi.");
+        }
       });
 
       loadArizalar();

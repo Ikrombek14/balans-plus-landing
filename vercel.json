@@ -1,0 +1,13 @@
+{
+  "framework": null,
+  "rewrites": [
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/api/admin/arizalar/:id",
+      "destination": "/api/admin/arizalar?id=:id"
+    }
+  ]
+}

@@ -125,7 +125,7 @@ export default async function handler(req, res) {
 
   let arizaId;
   try {
-    arizaId = createAriza({ ism, telefon, xizmat, izoh });
+    arizaId = await createAriza({ ism, telefon, xizmat, izoh });
   } catch {
     return sendJson(res, 500, {
       ok: false,

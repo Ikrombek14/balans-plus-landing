@@ -2,7 +2,14 @@
   "name": "balans-plus-landing",
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "start": "node --env-file=.env lokal-server.js"
+    "start": "node --env-file=.env local-server.js",
+    "dev": "node --env-file=.env local-server.js"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
   }
 }
